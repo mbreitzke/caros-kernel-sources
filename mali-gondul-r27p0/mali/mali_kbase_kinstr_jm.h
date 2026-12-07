@@ -69,9 +69,15 @@
 #ifdef __KERNEL__
 #include <linux/version.h>
 #include <linux/static_key.h>
+/* K706 PORT: the gate below is a plain atomic; atomic.h must be visible here
+ * or atomic_read() degrades to an implicit external call (the module's
+ * -Wno-implicit-function-declaration would hide the mistake).
+ */
+#include <linux/atomic.h>
 #else
 /* empty wrapper macros for userspace */
 #define static_branch_unlikely(key) (1)
+#define kbasep_kinstr_jm_gate_open() (1)
 #define KERNEL_VERSION(a, b, c) (0)
 #define LINUX_VERSION_CODE (1)
 #endif /* __KERNEL__ */
@@ -127,14 +133,13 @@ void kbasep_kinstr_jm_atom_state(
  * shouldn't be changed externally, but if you do, make sure you use
  * a static_key_inc()/static_key_dec() pair.
  */
-#if KERNEL_VERSION(4, 3, 0) <= LINUX_VERSION_CODE
-extern struct static_key_false basep_kinstr_jm_reader_static_key;
-#else
-/* Pre-4.3 kernels have a different API for static keys, but work
- * mostly the same with less type safety. */
-extern struct static_key basep_kinstr_jm_reader_static_key;
-#define static_branch_unlikely(key) static_key_false(key)
-#endif /* KERNEL_VERSION(4, 3, 0) <= LINUX_VERSION_CODE */
+/* K706 PORT: atomic gate instead of a jump-label static key - see the
+ * matching comment in mali_kbase_kinstr_jm.c. Keeps the reader-count
+ * semantics exactly; only the asm-goto optimisation is given up.
+ */
+extern atomic_t basep_kinstr_jm_reader_static_key;
+#define kbasep_kinstr_jm_gate_open() \
+	(atomic_read(&basep_kinstr_jm_reader_static_key) > 0)
 
 /**
  * kbase_kinstr_jm_atom_state() - Signifies that an atom has changed state
@@ -147,7 +152,7 @@ static inline void kbase_kinstr_jm_atom_state(
 	struct kbase_jd_atom *const atom,
 	const enum kbase_kinstr_jm_reader_atom_state state)
 {
-	if (static_branch_unlikely(&basep_kinstr_jm_reader_static_key))
+	if (kbasep_kinstr_jm_gate_open())
 		kbasep_kinstr_jm_atom_state(atom, state);
 }
 
@@ -256,7 +261,7 @@ void kbasep_kinstr_jm_atom_hw_submit(struct kbase_jd_atom *const atom);
 static inline void kbase_kinstr_jm_atom_hw_submit(
 	struct kbase_jd_atom *const atom)
 {
-	if (static_branch_unlikely(&basep_kinstr_jm_reader_static_key))
+	if (kbasep_kinstr_jm_gate_open())
 		kbasep_kinstr_jm_atom_hw_submit(atom);
 }
 
@@ -276,7 +281,7 @@ void kbasep_kinstr_jm_atom_hw_release(struct kbase_jd_atom *const atom);
 static inline void kbase_kinstr_jm_atom_hw_release(
 	struct kbase_jd_atom *const atom)
 {
-	if (static_branch_unlikely(&basep_kinstr_jm_reader_static_key))
+	if (kbasep_kinstr_jm_gate_open())
 		kbasep_kinstr_jm_atom_hw_release(atom);
 }
 

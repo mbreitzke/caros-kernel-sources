@@ -69,13 +69,12 @@ typedef unsigned int __poll_t;
 /* Allows us to perform ASM goto for the tracing
  * https://www.kernel.org/doc/Documentation/static-keys.txt
  */
-#if KERNEL_VERSION(4, 3, 0) <= LINUX_VERSION_CODE
-DEFINE_STATIC_KEY_FALSE(basep_kinstr_jm_reader_static_key);
-#else
-struct static_key basep_kinstr_jm_reader_static_key = STATIC_KEY_INIT_FALSE;
-#define static_branch_inc(key) static_key_slow_inc(key)
-#define static_branch_dec(key) static_key_slow_dec(key)
-#endif /* KERNEL_VERSION(4 ,3, 0) <= LINUX_VERSION_CODE */
+/* K706 PORT: the device kernel (UMS512 BSP, 4.14.133) does not export
+ * static_key_slow_inc/dec, which static_branch_inc/dec expand to on 4.14.
+ * A plain atomic counter is functionally identical here - it only costs an
+ * atomic_read on the gate instead of an asm-goto patched nop.
+ */
+atomic_t basep_kinstr_jm_reader_static_key = ATOMIC_INIT(0);
 
 #define KBASE_KINSTR_JM_VERSION 1
 
@@ -728,7 +727,7 @@ static int kbase_kinstr_jm_readers_add(struct kbase_kinstr_jm *const ctx,
 
 	hlist_bl_unlock(readers);
 
-	static_branch_inc(&basep_kinstr_jm_reader_static_key);
+	atomic_inc(&basep_kinstr_jm_reader_static_key);
 
 	return 0;
 }
@@ -747,7 +746,7 @@ static void kbase_kinstr_jm_readers_del(struct kbase_kinstr_jm *const ctx,
 	hlist_bl_del_rcu(&reader->node);
 	hlist_bl_unlock(readers);
 
-	static_branch_dec(&basep_kinstr_jm_reader_static_key);
+	atomic_dec(&basep_kinstr_jm_reader_static_key);
 }
 
 int kbase_kinstr_jm_get_fd(struct kbase_kinstr_jm *const ctx,

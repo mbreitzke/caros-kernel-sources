@@ -1,0 +1,9 @@
+diff --git a/drivers/devfreq/sprd/Makefile b/drivers/devfreq/sprd/Makefile
+index bdb1391fa..8629bf8cc 100644
+--- a/drivers/devfreq/sprd/Makefile
++++ b/drivers/devfreq/sprd/Makefile
+@@ -2,3 +2,4 @@ obj-$(CONFIG_DEVFREQ_SPRD_AUTO_DFS)     += sprd_dfs_auto_drv.o
+ obj-$(CONFIG_DEVFREQ_GOV_SPRD_SCENE)     += sprd_scene_governor.o
+ obj-$(CONFIG_DEVFREQ_SPRD_EXT_VOTE_UMS512)     += sprd_dfs_vote_ums512.o
+ obj-$(CONFIG_DEVFREQ_SPRD_EXT_VOTE_ROC1)     += sprd_dfs_vote_roc1.o
++ccflags-y += -I/root/mali-upgrade/kernel/drivers/devfreq/sprd

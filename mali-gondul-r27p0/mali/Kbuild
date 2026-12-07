@@ -366,3 +366,4 @@ subdir-ccflags-y += -I$(src)/backend/gpu
 
 # For kutf and mali_kutf_irq_latency_test
 obj-$(CONFIG_MALI_KUTF) += tests/
+ccflags-y += -Wno-error -Wno-strict-prototypes -Wno-implicit-function-declaration

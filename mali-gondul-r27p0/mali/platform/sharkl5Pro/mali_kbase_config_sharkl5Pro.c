@@ -199,9 +199,20 @@ static inline void mali_freq_init(struct device *dev)
 	KBASE_DEBUG_ASSERT(gpu_dvfs_ctx.top_force_reg.regmap_ptr);
 	syscon_get_args_by_name(dev->of_node,"top_force_shutdown", 2, (uint32_t *)gpu_dvfs_ctx.top_force_reg.args);
 
+	/* QF-PATCH memrepair 2026-08-05: this board has no syscon "mem_repaired_flag"
+	 * (the GPU node lists only 14 syscon-names). The lookup then fails, and
+	 * KBASE_DEBUG_ASSERT is a no-op without CONFIG_MALI_DEBUG - the pointer went
+	 * on into regmap_read and crashed the kernel on insmod.
+	 * If the syscon is missing, regmap_ptr stays NULL and the read is skipped;
+	 * read_memrepaied() then returns false, which is exactly the behaviour of the
+	 * factory r21p0 driver, which does not know this syscon at all. */
 	gpu_dvfs_ctx.aon_apb_reg.regmap_ptr = syscon_regmap_lookup_by_name(dev->of_node,"mem_repaired_flag");
-	KBASE_DEBUG_ASSERT(gpu_dvfs_ctx.aon_apb_reg.regmap_ptr);
-	syscon_get_args_by_name(dev->of_node,"mem_repaired_flag", 2, (uint32_t *)gpu_dvfs_ctx.aon_apb_reg.args);
+	if (IS_ERR_OR_NULL(gpu_dvfs_ctx.aon_apb_reg.regmap_ptr)) {
+		pr_warn("mali: syscon 'mem_repaired_flag' fehlt - memrepair-Workaround aus\n");
+		gpu_dvfs_ctx.aon_apb_reg.regmap_ptr = NULL;
+	} else {
+		syscon_get_args_by_name(dev->of_node,"mem_repaired_flag", 2, (uint32_t *)gpu_dvfs_ctx.aon_apb_reg.args);
+	}
 
 	//qos
 	gpu_dvfs_ctx.gpu_qos_sel.regmap_ptr = syscon_regmap_lookup_by_name(dev->of_node,"gpu_qos_sel");
@@ -342,7 +353,9 @@ static inline void mali_freq_init(struct device *dev)
 	gpu_dvfs_ctx.cur_index = i;
 	gpu_dvfs_ctx.freq_cur = gpu_dvfs_ctx.freq_default;
 	gpu_dvfs_ctx.cur_voltage = gpu_dvfs_ctx.freq_cur->volt;
-	regmap_read(gpu_dvfs_ctx.aon_apb_reg.regmap_ptr, gpu_dvfs_ctx.aon_apb_reg.args[0], &value);
+	/* QF-PATCH memrepair: read only if the syscon exists (see above). */
+	if (gpu_dvfs_ctx.aon_apb_reg.regmap_ptr)
+		regmap_read(gpu_dvfs_ctx.aon_apb_reg.regmap_ptr, gpu_dvfs_ctx.aon_apb_reg.args[0], &value);
 }
 
 static inline void mali_power_on(void)

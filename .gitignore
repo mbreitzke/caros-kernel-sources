@@ -1,0 +1,10 @@
+# kernel build output
+*.o
+*.ko
+*.cmd
+*.d
+*.mod
+*.mod.c
+*.order
+*.symvers
+.tmp_versions/
